@@ -1,4 +1,8 @@
 import random
+from flask import Flask, render_template, request, session, redirect, url_for, flash
+
+app = Flask(__name__)
+app.secret_key = 'supersecretkey'
 
 # -------------------------------------------------------
 # Função: sortear_palavra()
@@ -38,53 +42,47 @@ def atualizar_mascara(palavra, mascara, letra):
 def verificar_vitoria(mascara):
     return "-" not in mascara
 
-# -------------------------------------------------------
-# Função principal (main)
-# Descrição: Controla o fluxo do jogo e interage com o jogador.
-# -------------------------------------------------------
-def main():
-    print("===== JOGO DA FORCA =====")
+@app.route('/')
+def index():
+    session.clear()
     palavra = sortear_palavra()
-    mascara = criar_mascara(palavra)
-    chances = 8
-    letras_tentadas = []
+    session['palavra'] = palavra
+    session['mascara'] = criar_mascara(palavra)
+    session['chances'] = 8
+    session['letras_tentadas'] = []
+    return redirect(url_for('jogar'))
 
-    while chances > 0:
-        print("\nPalavra:", " ".join(mascara))
-        print(f"Chances restantes: {chances}")
-        print(f"Letras já tentadas: {', '.join(letras_tentadas) if letras_tentadas else 'Nenhuma'}")
+@app.route('/jogar', methods=['GET', 'POST'])
+def jogar():
+    if 'palavra' not in session:
+        return redirect(url_for('index'))
 
-        letra = input("Digite uma letra: ").lower()
+    if request.method == 'POST':
+        letra = request.form['letra'].lower()
 
-        # Verifica se o usuário digitou apenas uma letra válida
         if len(letra) != 1 or not letra.isalpha():
-            print("❌ Digite apenas UMA letra válida.")
-            continue
-
-        if letra in letras_tentadas:
-            print("⚠️ Você já tentou essa letra!")
-            continue
-
-        letras_tentadas.append(letra)
-
-        if letra in palavra:
-            print("✅ Boa! A letra existe na palavra.")
-            mascara = atualizar_mascara(palavra, mascara, letra)
+            flash("❌ Digite apenas UMA letra válida.")
+        elif letra in session['letras_tentadas']:
+            flash("⚠️ Você já tentou essa letra!")
         else:
-            print("❌ Letra incorreta!")
-            chances -= 1
+            session['letras_tentadas'].append(letra)
+            if letra in session['palavra']:
+                flash("✅ Boa! A letra existe na palavra.")
+                session['mascara'] = atualizar_mascara(session['palavra'], session['mascara'], letra)
+            else:
+                flash("❌ Letra incorreta!")
+                session['chances'] -= 1
 
-        if verificar_vitoria(mascara):
-            print("\n🎉 Parabéns! Você venceu!")
-            print("A palavra era:", palavra)
-            break
+    vitoria = verificar_vitoria(session['mascara'])
+    derrota = session['chances'] <= 0
 
-    else:
-        print("\n💀 Você foi enforcado!")
-        print("A palavra correta era:", palavra)
+    return render_template('index.html',
+                             mascara=session['mascara'],
+                             chances=session['chances'],
+                             letras_tentadas=session['letras_tentadas'],
+                             vitoria=vitoria,
+                             derrota=derrota,
+                             palavra=session['palavra'])
 
-# -------------------------------------------------------
-# Ponto de entrada do programa
-# -------------------------------------------------------
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    app.run(debug=True)
